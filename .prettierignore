@@ -1,0 +1,7 @@
+dist/
+src/generated/prisma/
+coverage/
+.npm-cache/
+package-lock.json
+docs/
+AGENTS.md

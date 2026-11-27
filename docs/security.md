@@ -1,0 +1,9 @@
+# API security foundation
+
+- Helmet sets security headers. Configure the browser CORS allowlist per environment. Clients can read request ID and rate-limit response headers on permitted origins.
+- The API uses per-IP rate limiting in process memory. The default is 120 requests per 60 seconds. GET and HEAD liveness and readiness probes are exempt. CORS preflight completes before rate limiting. Each worker has its own quota. Configure a trusted proxy deliberately at deployment and enforce a shared quota at ingress if the API runs on multiple replicas.
+- JSON and URL-encoded payloads default to 102,400 bytes. URL-encoded payloads also have a 100-parameter cap. A future multipart route must define its own limits. The reverse proxy should also enforce request limits.
+- Set `LOG_LEVEL` to `debug`, `info`, `warn` or `error`. Logs are structured JSON. Request logs include a UUID, HTTP method, matched route template, response status and duration. Unmatched and middleware short-circuit requests use a fixed path marker. Request data, concrete route parameter values, credentials, authorization headers, cookies, exception messages and stacks are excluded from HTTP request logs.
+- Accept inbound `X-Request-Id` only in UUID format. Generate a UUID otherwise. Treat it solely as correlation metadata.
+- Public response DTOs must select approved fields. Use fixed public error messages for trusted custom exceptions. Avoid logging credentials or returning database details.
+- Authentication guards check current sessions, roles and permissions before handlers run. Auth POSTs have an additional per-IP quota. Cookie-changing routes require the explicit CSRF header, and credentialed browser requests use the configured origin allowlist. Enforce resource ownership separately in application services and constrain future vendor-scoped data access in Prisma queries. See [authentication and authorization](authentication.md).

@@ -1,0 +1,385 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum AccountTokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+model User {
+  id                      String                  @id @default(uuid()) @db.Char(36)
+  email                   String                  @unique @db.VarChar(254)
+  passwordHash            String                  @map("password_hash") @db.VarChar(255)
+  status                  AccountStatus           @default(ACTIVE)
+  emailVerifiedAt         DateTime?               @map("email_verified_at") @db.DateTime(3)
+  createdAt               DateTime                @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt               DateTime                @updatedAt @map("updated_at") @db.DateTime(3)
+  roles                   UserRole[]
+  sessions                UserSession[]
+  accountTokens           AccountToken[]
+  vendorApplications      VendorApplication[]
+  vendorMemberships       VendorMembership[]
+  vendorInvitations       VendorStaffInvitation[]
+  reviewedVendorDocuments VendorDocument[]
+  vendorAuditEvents       VendorAuditEvent[]
+
+  @@index([status, createdAt])
+  @@map("users")
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Char(36)
+  code        String           @unique @db.VarChar(64)
+  name        String           @db.VarChar(100)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.DateTime(3)
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id               String                 @id @default(uuid()) @db.Char(36)
+  code             String                 @unique @db.VarChar(64)
+  createdAt        DateTime               @default(now()) @map("created_at") @db.DateTime(3)
+  roles            RolePermission[]
+  vendorRoleGrants VendorRolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  userId    String   @map("user_id") @db.Char(36)
+  roleId    String   @map("role_id") @db.Char(36)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id") @db.Char(36)
+  permissionId String     @map("permission_id") @db.Char(36)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.DateTime(3)
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model UserSession {
+  id            String         @id @default(uuid()) @db.Char(36)
+  userId        String         @map("user_id") @db.Char(36)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.DateTime(3)
+  expiresAt     DateTime       @map("expires_at") @db.DateTime(3)
+  revokedAt     DateTime?      @map("revoked_at") @db.DateTime(3)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+model RefreshToken {
+  digest    String      @id @db.Char(64)
+  sessionId String      @map("session_id") @db.Char(36)
+  createdAt DateTime    @default(now()) @map("created_at") @db.DateTime(3)
+  usedAt    DateTime?   @map("used_at") @db.DateTime(3)
+  session   UserSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+model AccountToken {
+  digest    String              @id @db.Char(64)
+  userId    String              @map("user_id") @db.Char(36)
+  purpose   AccountTokenPurpose
+  createdAt DateTime            @default(now()) @map("created_at") @db.DateTime(3)
+  expiresAt DateTime            @map("expires_at") @db.DateTime(3)
+  usedAt    DateTime?           @map("used_at") @db.DateTime(3)
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, usedAt])
+  @@index([expiresAt])
+  @@map("account_tokens")
+}
+
+enum VendorApplicationStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum VendorStatus {
+  ACTIVE
+  SUSPENDED
+  INACTIVE
+  CLOSED
+}
+
+enum VendorMembershipStatus {
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+enum VendorDocumentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+enum VendorDocumentRequirement {
+  REQUIRED
+  OPTIONAL
+}
+
+enum ShopStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+model VendorApplication {
+  id                 String                  @id @default(uuid()) @db.Char(36)
+  applicantId        String                  @map("applicant_id") @db.Char(36)
+  activeApplicantId  String?                 @unique @map("active_applicant_id") @db.Char(36)
+  status             VendorApplicationStatus @default(DRAFT)
+  legalName          String?                 @map("legal_name") @db.VarChar(200)
+  displayName        String?                 @map("display_name") @db.VarChar(150)
+  businessType       String?                 @map("business_type") @db.VarChar(64)
+  registrationNumber String?                 @map("registration_number") @db.VarChar(100)
+  businessEmail      String?                 @map("business_email") @db.VarChar(254)
+  businessPhone      String?                 @map("business_phone") @db.VarChar(32)
+  address            String?                 @db.VarChar(500)
+  district           String?                 @db.VarChar(100)
+  administrativeArea String?                 @map("administrative_area") @db.VarChar(100)
+  postalCode         String?                 @map("postal_code") @db.VarChar(20)
+  description        String?                 @db.Text
+  website            String?                 @db.VarChar(512)
+  establishedOn      DateTime?               @map("established_on") @db.Date
+  submittedAt        DateTime?               @map("submitted_at") @db.DateTime(3)
+  createdAt          DateTime                @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt          DateTime                @updatedAt @map("updated_at") @db.DateTime(3)
+  applicant          User                    @relation(fields: [applicantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  vendor             Vendor?
+  documents          VendorDocument[]
+  events             VendorAuditEvent[]
+
+  @@index([applicantId, createdAt, id])
+  @@index([status, createdAt, id])
+  @@map("vendor_applications")
+}
+
+model Vendor {
+  id                 String             @id @default(uuid()) @db.Char(36)
+  applicationId      String             @unique @map("application_id") @db.Char(36)
+  status             VendorStatus       @default(ACTIVE)
+  legalName          String             @map("legal_name") @db.VarChar(200)
+  displayName        String             @map("display_name") @db.VarChar(150)
+  businessType       String             @map("business_type") @db.VarChar(64)
+  registrationNumber String?            @map("registration_number") @db.VarChar(100)
+  businessEmail      String             @map("business_email") @db.VarChar(254)
+  businessPhone      String             @map("business_phone") @db.VarChar(32)
+  address            String             @db.VarChar(500)
+  district           String             @db.VarChar(100)
+  administrativeArea String             @map("administrative_area") @db.VarChar(100)
+  postalCode         String?            @map("postal_code") @db.VarChar(20)
+  description        String?            @db.Text
+  website            String?            @db.VarChar(512)
+  establishedOn      DateTime?          @map("established_on") @db.Date
+  createdAt          DateTime           @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.DateTime(3)
+  application        VendorApplication  @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  memberships        VendorMembership[]
+  roles              VendorRole[]
+  shops              Shop[]
+  events             VendorAuditEvent[]
+
+  @@index([status, createdAt, id])
+  @@map("vendors")
+}
+
+model VendorRole {
+  id          String                  @id @default(uuid()) @db.Char(36)
+  vendorId    String                  @map("vendor_id") @db.Char(36)
+  code        String                  @db.VarChar(64)
+  name        String                  @db.VarChar(100)
+  vendor      Vendor                  @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  grants      VendorRolePermission[]
+  memberships VendorMembership[]
+  invitations VendorStaffInvitation[]
+
+  @@unique([vendorId, id])
+  @@unique([vendorId, code])
+  @@map("vendor_roles")
+}
+
+model VendorRolePermission {
+  roleId       String     @map("role_id") @db.Char(36)
+  permissionId String     @map("permission_id") @db.Char(36)
+  role         VendorRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("vendor_role_permissions")
+}
+
+model VendorMembership {
+  id        String                 @id @default(uuid()) @db.Char(36)
+  vendorId  String                 @map("vendor_id") @db.Char(36)
+  userId    String                 @map("user_id") @db.Char(36)
+  roleId    String                 @map("role_id") @db.Char(36)
+  status    VendorMembershipStatus @default(ACTIVE)
+  createdAt DateTime               @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime               @updatedAt @map("updated_at") @db.DateTime(3)
+  vendor    Vendor                 @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  user      User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role      VendorRole             @relation(fields: [vendorId, roleId], references: [vendorId, id], onDelete: Restrict)
+
+  @@unique([vendorId, userId])
+  @@index([vendorId, roleId, status])
+  @@index([userId, status, vendorId])
+  @@map("vendor_memberships")
+}
+
+model VendorStaffInvitation {
+  id         String     @id @default(uuid()) @db.Char(36)
+  vendorId   String     @map("vendor_id") @db.Char(36)
+  roleId     String     @map("role_id") @db.Char(36)
+  inviterId  String     @map("inviter_id") @db.Char(36)
+  email      String     @db.VarChar(254)
+  digest     String     @unique @db.Char(64)
+  expiresAt  DateTime   @map("expires_at") @db.DateTime(3)
+  acceptedAt DateTime?  @map("accepted_at") @db.DateTime(3)
+  revokedAt  DateTime?  @map("revoked_at") @db.DateTime(3)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.DateTime(3)
+  role       VendorRole @relation(fields: [vendorId, roleId], references: [vendorId, id], onDelete: Restrict)
+  inviter    User       @relation(fields: [inviterId], references: [id], onDelete: Restrict)
+
+  @@index([vendorId, email, acceptedAt, revokedAt])
+  @@index([expiresAt])
+  @@index([vendorId, roleId])
+  @@index([inviterId])
+  @@map("vendor_staff_invitations")
+}
+
+model VendorDocumentType {
+  code      String               @id @db.VarChar(64)
+  label     String               @db.VarChar(120)
+  enabled   Boolean              @default(true)
+  rules     VendorDocumentRule[]
+  documents VendorDocument[]
+
+  @@map("vendor_document_types")
+}
+
+model VendorDocumentRule {
+  typeCode     String                    @map("type_code") @db.VarChar(64)
+  businessType String                    @map("business_type") @db.VarChar(64)
+  requirement  VendorDocumentRequirement
+  documentType VendorDocumentType        @relation(fields: [typeCode], references: [code], onDelete: Restrict)
+
+  @@id([typeCode, businessType])
+  @@index([businessType])
+  @@map("vendor_document_rules")
+}
+
+model VendorDocument {
+  id              String               @id @default(uuid()) @db.Char(36)
+  applicationId   String               @map("application_id") @db.Char(36)
+  typeCode        String               @map("type_code") @db.VarChar(64)
+  storageKey      String?              @unique @map("storage_key") @db.VarChar(200)
+  contentType     String               @map("content_type") @db.VarChar(100)
+  sizeBytes       Int                  @map("size_bytes") @db.UnsignedInt
+  status          VendorDocumentStatus @default(PENDING)
+  submittedAt     DateTime             @default(now()) @map("submitted_at") @db.DateTime(3)
+  reviewerId      String?              @map("reviewer_id") @db.Char(36)
+  reviewedAt      DateTime?            @map("reviewed_at") @db.DateTime(3)
+  rejectionReason String?              @map("rejection_reason") @db.VarChar(500)
+  expiresAt       DateTime?            @map("expires_at") @db.DateTime(3)
+  deletedAt       DateTime?            @map("deleted_at") @db.DateTime(3)
+  application     VendorApplication    @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  documentType    VendorDocumentType   @relation(fields: [typeCode], references: [code], onDelete: Restrict)
+  reviewer        User?                @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@index([applicationId, typeCode, submittedAt, id])
+  @@index([status, expiresAt])
+  @@index([reviewerId])
+  @@map("vendor_documents")
+}
+
+model Shop {
+  id           String     @id @default(uuid()) @db.Char(36)
+  vendorId     String     @map("vendor_id") @db.Char(36)
+  slug         String     @unique @db.VarChar(160)
+  name         String     @db.VarChar(150)
+  description  String?    @db.Text
+  logoUrl      String?    @map("logo_url") @db.VarChar(512)
+  bannerUrl    String?    @map("banner_url") @db.VarChar(512)
+  contactEmail String?    @map("contact_email") @db.VarChar(254)
+  contactPhone String?    @map("contact_phone") @db.VarChar(32)
+  address      String?    @db.VarChar(500)
+  status       ShopStatus @default(DRAFT)
+  publishedAt  DateTime?  @map("published_at") @db.DateTime(3)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.DateTime(3)
+  vendor       Vendor     @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+
+  @@index([vendorId, status, id])
+  @@index([status, publishedAt, id])
+  @@map("shops")
+}
+
+model VendorAuditEvent {
+  id             String             @id @default(uuid()) @db.Char(36)
+  actorId        String             @map("actor_id") @db.Char(36)
+  vendorId       String?            @map("vendor_id") @db.Char(36)
+  applicationId  String?            @map("application_id") @db.Char(36)
+  resourceType   String             @map("resource_type") @db.VarChar(40)
+  resourceId     String             @map("resource_id") @db.Char(36)
+  action         String             @db.VarChar(64)
+  previousStatus String?            @map("previous_status") @db.VarChar(40)
+  nextStatus     String?            @map("next_status") @db.VarChar(40)
+  remarks        String?            @db.VarChar(500)
+  requestId      String?            @map("request_id") @db.Char(36)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.DateTime(3)
+  actor          User               @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  vendor         Vendor?            @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  application    VendorApplication? @relation(fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([vendorId, createdAt, id])
+  @@index([applicationId, createdAt, id])
+  @@index([resourceType, resourceId, createdAt, id])
+  @@index([actorId, createdAt])
+  @@map("vendor_audit_events")
+}
